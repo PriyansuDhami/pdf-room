@@ -21,6 +21,9 @@ if local_engine.enabled():
 ROOT = Path(__file__).parent
 app = FastAPI(title="PDF Study Room", docs_url=None, redoc_url=None)
 app.mount("/assets", StaticFiles(directory=ROOT / "frontend"), name="assets")
+if not os.getenv("VERCEL"):
+    # Vercel serves public/ directly from its CDN, outside function size limits.
+    app.mount("/model", StaticFiles(directory=ROOT / "public" / "model"), name="model")
 MAX_BODY = 3 * 1024 * 1024
 
 
@@ -45,8 +48,9 @@ async def request_guard(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; script-src 'self'; style-src 'self'; "
-        "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; "
+        "worker-src 'self'; connect-src 'self' https://huggingface.co https://*.hf.co https://raw.githubusercontent.com; "
+        "img-src 'self' data:; object-src 'none'; "
         "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     )
     return response
@@ -110,7 +114,9 @@ def home():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "limited_demo": bool(os.getenv("VERCEL")) and not local_engine.enabled()}
+    browser_chat = os.getenv("PDF_CHAT_ENGINE") == "browser"
+    return {"status": "ok", "browser_chat": browser_chat,
+            "limited_demo": bool(os.getenv("VERCEL")) and not local_engine.enabled() and not browser_chat}
 
 
 @app.post("/api/index")
@@ -152,7 +158,7 @@ def chat(payload: ChatRequest):
         raise HTTPException(400, "Type a question or choose a suggested question.")
     if len(questions) > 8:
         raise HTTPException(400, "Please ask up to eight questions in one message.")
-    sources, replies, corrections = [], [], []
+    sources, replies, corrections, generation_tasks = [], [], [], []
     used_local, generation_failed = False, False
     vocabulary = set(word for c in chunks for word in words(c.text))
     previous = ""
@@ -171,6 +177,10 @@ def chat(payload: ChatRequest):
         category = intent(search)
         pages = (payload.page_from, payload.page_to)
         matches = [] if category in {"help", "greeting"} else retrieve(search, chunks, pages=pages)
+        context_only = False
+        if os.getenv("PDF_CHAT_ENGINE") == "browser" and not matches and category == "search":
+            context_only = True
+            matches = retrieve("Summarize this document", chunks, pages=pages)
         if category == "search":
             semantic = local_engine.semantic_retrieve(search, chunks, [c.embedding for c in payload.chunks], payload.embedding_model, pages)
             if semantic:
@@ -178,7 +188,7 @@ def chat(payload: ChatRequest):
                 merged = list(dict.fromkeys([c for c, _ in matches[:2]] + [c for c, _ in semantic]))[:6]
                 matches = [(c, 1.0) for c in merged]
         selected_mode = requested_mode(normalized, payload.mode)
-        reply = answer(search, selected_mode, matches)
+        reply = "The PDF does not state that in the selected pages. Try a topic covered in your document." if context_only else answer(search, selected_mode, matches)
         can_generate = category not in {"name", "location", "email", "phone", "help", "greeting"}
         personal_unavailable = category in {"profile", "introduction"} and ("more than one person" in reply or "need a readable résumé" in reply)
         if can_generate and matches and not personal_unavailable and local_engine.CHAT_MODEL in local_engine.models():
@@ -194,6 +204,10 @@ def chat(payload: ChatRequest):
                 sources.append(source)
             mapping[number] = sources.index(source) + 1
         reply = re.sub(r"\[S(\d+)\]", lambda m: f"[S{mapping[int(m[1])]}]", reply)
+        if os.getenv("PDF_CHAT_ENGINE") == "browser":
+            generation_tasks.append({"question": search, "label": question + "\n\n" if len(questions) > 1 else "", "answer": reply,
+                                     "source_ids": list(mapping.values()), "generate": bool(can_generate and matches and not personal_unavailable),
+                                     "subject_names": list(dict.fromkeys(name for c, _ in matches for _, name in document_names(c))) if category in {"profile", "introduction"} else []})
         replies.append((question + "\n\n" if len(questions) > 1 else "") + reply)
         previous = search
     category = intent(previous)
@@ -202,4 +216,5 @@ def chat(payload: ChatRequest):
     return {"answer": "\n\n———\n\n".join(replies), "sources": sources,
             "corrections": [{"from": a, "to": b} for a, b in dict.fromkeys(corrections)], "followups": followups,
             "engine": local_engine.engine_name() if used_local else "basic",
+            **({"generation_tasks": generation_tasks} if os.getenv("PDF_CHAT_ENGINE") == "browser" else {}),
             "notice": "Showing a brief document-based answer. Please try again for a fuller response." if generation_failed else ""}

@@ -1,0 +1,2 @@
+# Bundled dependency strings retain upstream whitespace; review browser/ sources.
+public/model/*.js text eol=lf -whitespace linguist-generated=true

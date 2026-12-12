@@ -1,0 +1,11 @@
+{
+  "name": "pdf-room-browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-browser.mjs",
+    "test": "node --test tests/browser-ai.test.mjs"
+  },
+  "dependencies": {"@mlc-ai/web-llm": "0.2.89"},
+  "devDependencies": {"esbuild": "0.28.2"}
+}

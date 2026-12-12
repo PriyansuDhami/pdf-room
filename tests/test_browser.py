@@ -45,6 +45,31 @@ def prepare(page, url, name="biology.pdf", data=None):
     expect(page.locator("#status")).to_contain_text("Ready to learn")
 
 
+def test_free_chat_opt_in_and_unsupported_device_recovery(browser_app, monkeypatch):
+    monkeypatch.setenv("PDF_CHAT_ENGINE", "browser")
+    page, url, errors = browser_app
+    page.add_init_script("Object.defineProperty(navigator, 'gpu', {value: undefined})")
+    downloads = []
+    page.on("request", lambda request: downloads.append(request.url) if "huggingface" in request.url else None)
+    prepare(page, url)
+    expect(page.locator("#browser-chat-panel")).to_be_visible()
+    expect(page.locator("#browser-chat-detail")).to_contain_text("900 MB")
+    assert not downloads
+    expect(page.locator("#deployment-notice")).to_be_hidden()
+    page.locator("#enable-browser-chat").click()
+    expect(page.locator("#browser-chat-title")).to_have_text("Direct PDF answers are available")
+    assert not downloads
+    expect(page.locator("#send")).to_be_enabled()
+    page.locator("#question").fill("Explain photosynthesis")
+    page.locator("#send").click()
+    expect(page.locator("#status")).to_contain_text("Answer ready")
+    page.get_by_role("button", name="Notes", exact=True).click()
+    expect(page.locator("#status")).to_contain_text("Notes ready")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert not errors
+
+
 def test_hosted_basic_demo_discloses_limited_conversation(browser_app, monkeypatch):
     monkeypatch.setenv("VERCEL", "1")
     page, url, errors = browser_app

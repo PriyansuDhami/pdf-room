@@ -4,8 +4,9 @@ const welcome = $("conversation").firstElementChild.cloneNode(true);
 fetch("/api/health", {signal: AbortSignal.timeout(5000)}).then(response => {
   if (!response.ok) throw new Error("Health check unavailable");
   return response.json();
-}).then(config => { $("deployment-notice").hidden = !config.limited_demo; }).catch(() => {});
+}).then(config => { $("deployment-notice").hidden = !config.limited_demo; $("browser-chat-panel").hidden = !config.browser_chat; }).catch(() => {});
 let index = null, messages = [], mode = "Ask a question", busy = false;
+let freeChat = null;
 const artifacts = {notes: null, quiz: null};
 let quizPosition = 0, quizResponses = [], quizRevealed = new Set();
 function status(message, error = false) {
@@ -20,10 +21,33 @@ function lock(value) {
   $("new-chat").disabled = value || !index;
   $("clear").disabled = value;
   $("pdfs").disabled = value;
+  $("enable-browser-chat").disabled = value || Boolean(freeChat);
   $("question").disabled = value || !index;
   $("chat-form").setAttribute("aria-busy", String(value));
   document.querySelectorAll(".mode, .filters input, #suggestions button, .file-remove, .study-action").forEach(e => e.disabled = value || (!index && e.classList.contains("study-action")));
 }
+$("enable-browser-chat").addEventListener("click", async () => {
+  if (busy || freeChat) return;
+  lock(true);
+  $("browser-chat-title").textContent = "Preparing free chat…";
+  $("browser-chat-progress").textContent = "Starting download. Keep this tab open.";
+  status("Preparing free chat on your device…");
+  try {
+    const [{loadModel}, {FreePDFChat}] = await Promise.all([import("/model/browser-model-runtime.js"), import("/assets/browser-ai.js")]);
+    const {engine} = await loadModel(progress => { $("browser-chat-progress").textContent = `Loading model · ${progress}%`; });
+    freeChat = new FreePDFChat(engine);
+    $("browser-chat-title").textContent = "Free chat is ready";
+    $("browser-chat-detail").textContent = "Your questions are answered on this device. No paid AI service is connected.";
+    $("browser-chat-progress").textContent = "The downloaded model is cached by your browser. Your PDFs are not saved.";
+    $("enable-browser-chat").hidden = true;
+    status("Free chat is ready. Open a PDF or ask your next question.");
+  } catch {
+    $("browser-chat-title").textContent = "Direct PDF answers are available";
+    $("browser-chat-progress").textContent = "Free chat could not start. Try current Chrome or Edge with graphics acceleration enabled, enough memory and a stable connection.";
+    $("enable-browser-chat").textContent = "Try free chat again";
+    status("You can still read answers, notes and quizzes from your PDF.");
+  } finally { lock(false); }
+});
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
@@ -226,7 +250,8 @@ $("chat-form").addEventListener("submit", async event => {
     if (!index.chunks.some(c => c.page >= from && c.page <= to)) throw new Error("These pages have no readable text. Try a different range.");
     lock(true); status("Finding your answer…");
     const history = messages.slice(-6).map(({role, content}) => ({role, content: content.slice(0, 16000)}));
-    const result = await api("/api/chat", {question, mode, chunks: index.chunks, embedding_model: index.embedding_model, page_from: from, page_to: to, history});
+    let result = await api("/api/chat", {question, mode, chunks: index.chunks, embedding_model: index.embedding_model, page_from: from, page_to: to, history});
+    if (freeChat) { status("Writing your answer…"); result = await freeChat.answer(result, history); }
     renderMessage("user", question); renderMessage("assistant", result.answer, result.sources);
     if (result.followups?.length) showSuggestions(result.followups);
     messages.push({role: "user", content: question}, {role: "assistant", content: result.answer, sources: result.sources});
@@ -290,7 +315,7 @@ async function activateView(value, force = false) {
     const totalPages = new Set(chunks.map(c => JSON.stringify([c.source, c.page]))).size;
     const result = {kind, title: kind === "notes" ? "Notes from your PDF" : "Your PDF question bank", overview: "Important points, in document order.", sources: [], sections: [], questions: [], scope: {selected_passages: 0, total_passages: chunks.length, pages: totalPages, reviewed_pages: 0}};
     for (let start = 0; start < chunks.length; start += 4) {
-      const batch = await api("/api/study", {kind, chunks: chunks.slice(start, start + 4), page_from: range.from, page_to: range.to});
+      let batch = await api("/api/study", {kind, chunks: chunks.slice(start, start + 4), page_from: range.from, page_to: range.to});
       const offset = result.sources.length;
       const remap = item => ({...item, source_ids: item.source_ids.map(id => id + offset)});
       result.sources.push(...batch.sources);

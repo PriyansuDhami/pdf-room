@@ -232,3 +232,10 @@ footer { text-align: center; margin: 14px 0 0; line-height: 1.7; }
   .workspace { padding-left: 16px; padding-right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *:before, *:after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+.browser-chat-panel { margin: 0 auto 24px; padding: 18px 20px; border: 1px solid #dedede; border-radius: 12px; max-width: 1000px; display: flex; align-items: center; gap: 24px; justify-content: space-between; background: #fafafa; }
+.browser-chat-panel[hidden] { display: none; }
+.browser-chat-panel strong { font-size: 14px; font-weight: 600; }
+.browser-chat-panel p { margin: 6px 0; color: #555; font-size: 13px; line-height: 1.5; }
+.browser-chat-panel small { color: #666; font-size: 12px; line-height: 1.5; display: block; }
+.browser-chat-panel button { flex-shrink: 0; border: 1px solid #ccc; border-radius: 8px; padding: 10px 14px; }
+@media (max-width: 650px) { .browser-chat-panel { margin: 0 0 18px; flex-direction: column; align-items: flex-start; gap: 12px; } }

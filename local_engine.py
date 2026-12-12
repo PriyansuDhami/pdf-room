@@ -44,7 +44,7 @@ def auth_headers():
 
 
 def enabled():
-    return os.getenv("PDF_CHAT_ENGINE", "local") != "basic"
+    return os.getenv("PDF_CHAT_ENGINE", "local") not in {"basic", "browser"}
 
 
 def gateway_enabled():
