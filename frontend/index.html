@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PDF Room</title>
+  <meta name="description" content="Open a PDF, ask questions, make notes, and practice.">
+  <link rel="stylesheet" href="/assets/style.css"><script src="/assets/app.js" defer></script>
+</head>
+<body data-view="chat">
+<svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8l-5-5Zm0 0v5h5M8 12h8m-8 4h6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v15"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 5v15"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8 8h13v13H8zM16 8V3H3v13h5"/></symbol>
+</defs></svg>
+<div class="shell">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="PDF Room home"><svg><use href="#i-doc"/></svg><span>PDF<span class="brand-light">Room</span></span></a>
+    <div class="breadcrumb sr-only"><strong>Chat</strong></div>
+    <div class="header-actions"><label class="add-file" for="pdfs"><span aria-hidden="true">＋</span> Add PDF</label><button id="new-chat" class="text-button" type="button" disabled>New chat</button><button id="download" class="text-button" type="button" disabled><svg><use href="#i-download"/></svg> Save chat</button><button id="clear" class="text-button reset-button" type="button" aria-label="Clear session">Reset</button></div>
+  </header>
+  <div class="document-bar" aria-label="Your PDFs"><div class="document-label">PDFs <span id="document-count">0</span></div><div id="file-list" class="file-list" aria-live="polite"></div><details class="page-options"><summary>Pages</summary><div class="page-menu"><div class="filters"><label for="page-from">From</label><input id="page-from" type="number" min="1" value="1" aria-label="First page"><label for="page-to">to</label><input id="page-to" type="number" min="1" value="1" aria-label="Last page"></div><p>Applies to each PDF.</p></div></details></div>
+  <main>
+    <p id="deployment-notice" class="deployment-notice" hidden>Demo mode: answers use text from your PDF. Full conversation is not connected yet.</p>
+    <section class="start-screen" aria-label="Open a PDF">
+      <div class="start-heading"><span class="start-icon"><svg><use href="#i-doc"/></svg></span><h1>Start with a PDF.</h1><p>Chat with it. Save the key points. Try a quiz.</p></div>
+      <form id="upload-form"><label class="upload-zone" for="pdfs" id="drop-zone"><svg><use href="#i-upload"/></svg><strong>Choose PDF files</strong><span>or drop them here</span></label><input id="pdfs" class="visually-hidden" aria-label="Choose PDF files" type="file" accept=".pdf,application/pdf" multiple><button id="prepare" class="primary" type="submit">Open PDF <span aria-hidden="true">→</span></button></form>
+      <p class="upload-limits">Up to 3 PDFs · 2 MB total · Selectable text</p>
+    </section>
+    <div class="workspace">
+      <div class="workspace-heading sr-only"><h2 id="chat-heading">Chat</h2><p id="chat-subheading">Upload a PDF to begin.</p></div>
+      <nav class="study-toolbar" aria-label="PDF tools"><div class="modes" role="group" aria-label="Study mode"><button class="mode selected" data-mode="Ask a question" aria-label="Chat" type="button" aria-pressed="true">Chat</button><button class="mode" data-mode="Study notes" aria-label="Notes" type="button" aria-pressed="false">Notes</button><button class="mode" data-mode="Quiz me" aria-label="Quiz" type="button" aria-pressed="false">Quiz</button></div><span class="tool-caption">Your PDF, your pace.</span></nav>
+      <section id="conversation" aria-label="Study conversation" aria-live="polite"><div class="empty-state"><span class="book-mark"><svg><use href="#i-doc"/></svg></span><h3>What would you like to know?</h3><p>Ask a question about your PDF.</p><div class="prompts"><button type="button" data-prompt="Explain the main concept in these passages">Explain a key concept</button><button type="button" data-prompt="Make revision notes on the key ideas in these passages">Make notes</button></div></div></section>
+      <section id="notes-view" class="study-view notes-view" aria-label="Notes" hidden><header class="artifact-heading"><div><h2>Notes</h2><p>The important points from your PDF.</p></div><button id="refresh-notes" class="study-action" type="button" disabled>Refresh notes</button></header><div id="notes-output" class="notes-output"></div></section>
+      <section id="quiz-view" class="study-view quiz-view" aria-label="Quiz" hidden><header class="artifact-heading"><div><h2>Quiz</h2><p>Try it first. Reveal the answer when you’re ready.</p></div><button id="refresh-quiz" class="study-action" type="button" disabled>New quiz</button></header><div id="quiz-output" class="quiz-output"></div></section>
+      <div class="composer-area"><div id="suggestions" class="suggestions" aria-label="Suggested questions"></div><form id="chat-form" class="composer"><label class="sr-only" for="question">Your question</label><textarea id="question" placeholder="Ask about your PDF…" disabled rows="2" maxlength="2000"></textarea><div class="composer-footer"><span id="composer-hint">Enter to send · Shift + Enter for a new line</span><button id="send" class="primary send-button" type="submit" disabled aria-label="Send question"><svg><use href="#i-arrow"/></svg></button></div></form><footer>Check the page links when you need the original text.</footer></div>
+    </div>
+    <div id="status" role="status" aria-live="polite">Choose a PDF to begin.</div>
+  </main>
+</div>
+<dialog id="source-dialog" aria-labelledby="source-title"><div class="source-dialog-header"><h2 id="source-title">Page text</h2><button id="close-source" type="button" aria-label="Close source">×</button></div><p id="source-content"></p></dialog>
+</body>
+</html>

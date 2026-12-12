@@ -1,0 +1,14 @@
+.venv
+__pycache__
+.pytest_cache
+tests
+*.pdf
+.env
+.env.*
+.git
+test-results
+node_modules
+Dockerfile
+.streamlit
+.codex
+.agents

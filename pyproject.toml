@@ -1,0 +1,16 @@
+[project]
+name = "pdf-study-room"
+version = "0.1.0"
+description = "A PDF study companion using retrieval augmented generation"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.30,<1",
+  "pypdf>=6,<7",
+  "nltk>=3.9,<4",
+  "httpx>=0.27,<1",
+]
+
+[tool.pytest.ini_options]
+addopts = "-m 'not local_model'"
+markers = ["local_model: live Ollama integration checks requiring installed models"]
