@@ -88,8 +88,8 @@ function clearArtifacts() {
 function showWelcome(ready = false) {
   const empty = welcome.cloneNode(true);
   if (ready) {
-    empty.querySelector("h3").textContent = "Ask your PDF.";
-    empty.querySelector("p").textContent = "Type a question below, or choose a suggestion.";
+    empty.querySelector("h3").textContent = "Your document is ready";
+    empty.querySelector("p").textContent = "Ask a question below. You can follow up whenever you need more detail.";
     empty.querySelector(".prompts").remove();
   }
   $("conversation").replaceChildren(empty);
@@ -105,6 +105,12 @@ function updateHeading() {
   const files = [...$("pdfs").files];
   $("chat-heading").textContent = "Chat";
   $("chat-subheading").textContent = index ? `${files.length} document${files.length === 1 ? "" : "s"} ready to explore` : "Upload a PDF to get started.";
+  updatePageCaption();
+}
+function updatePageCaption() {
+  const from = Number($("page-from").value), to = Number($("page-to").value);
+  const max = index ? Math.max(...index.chunks.map(c => c.page)) : 1;
+  $("page-caption").textContent = from === 1 && to === max ? "All pages" : `Pages ${from}–${to}`;
 }
 async function api(path, data) {
   let response;
@@ -334,7 +340,7 @@ function renderNotes(data) {
   const label = document.createElement("div"); label.className = "sheet-meta";
   const count = data.sections.reduce((sum, section) => sum + section.points.length, 0);
   const reviewed = data.scope.reviewed_pages ?? data.scope.pages;
-  label.textContent = `${count} point${count === 1 ? "" : "s"} · ${reviewed} of ${data.scope.pages} readable pages reviewed`;
+  label.textContent = `${count} point${count === 1 ? "" : "s"} · ${reviewed} of ${data.scope.pages} readable page${data.scope.pages === 1 ? "" : "s"} reviewed`;
   const title = document.createElement("h3"); title.textContent = data.title;
   const overview = document.createElement("p"); overview.className = "notes-overview"; overview.textContent = data.overview;
   sheet.append(label, title, overview);
@@ -400,4 +406,4 @@ function exportArtifact(kind) {
 $("refresh-notes").addEventListener("click", () => activateView("Study notes", true));
 $("refresh-quiz").addEventListener("click", () => activateView("Quiz me", true));
 $("close-source").addEventListener("click", () => $("source-dialog").close());
-for (const id of ["page-from", "page-to"]) $(id).addEventListener("change", () => { if (index && mode !== "Ask a question") activateView(mode); });
+for (const id of ["page-from", "page-to"]) $(id).addEventListener("change", () => { updatePageCaption(); if (index && mode !== "Ask a question") activateView(mode); });

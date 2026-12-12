@@ -1,5 +1,6 @@
 """Grounded generation through local Ollama or Vercel's hosted AI Gateway."""
 from copy import deepcopy
+from contextvars import ContextVar
 import json
 import logging
 import math
@@ -17,6 +18,7 @@ CHAT_MODEL = os.getenv("GATEWAY_CHAT_MODEL", "google/gemini-2.5-flash-lite") if 
 EMBED_MODEL = os.getenv("GATEWAY_EMBED_MODEL", "openai/text-embedding-3-small") if _hosted else os.getenv("STUDYROOM_EMBED_MODEL", "nomic-embed-text:latest")
 _status = (0.0, set())
 logger = logging.getLogger(__name__)
+request_identity = ContextVar("vercel_request_identity", default="")
 
 
 def validate_config(url=BASE_URL, hosted=None, token=None):
@@ -52,11 +54,31 @@ def gateway_enabled():
 def gateway_token():
     # Read only the application's runtime environment. Never download or log
     # identity credentials, expose them in API responses, or send them elsewhere.
-    return os.getenv("AI_GATEWAY_API_KEY") or os.getenv("VERCEL_OIDC_TOKEN", "")
+    return os.getenv("AI_GATEWAY_API_KEY") or request_identity.get() or os.getenv("VERCEL_OIDC_TOKEN", "")
 
 
 def engine_name():
     return "gateway" if gateway_enabled() else "local"
+
+
+def gateway_headers():
+    return {"Authorization": f"Bearer {gateway_token()}",
+            "ai-gateway-auth-method": "api-key" if os.getenv("AI_GATEWAY_API_KEY") else "oidc"}
+
+
+def check_gateway_response(response):
+    if response.is_error:
+        # Only classify known operator actions; never log upstream error bodies,
+        # which can contain document text or account details.
+        body = response.text.casefold()
+        reason = next((label for words, label in [
+            (("credit card", "payment method"), "account_verification"),
+            (("insufficient", "credits", "balance"), "credits"),
+            (("budget", "quota"), "usage_limit"),
+            (("oidc", "token", "unauthenticated"), "authentication"),
+        ] if any(word in body for word in words)), "service_rejection")
+        logger.warning("Hosted service unavailable: HTTP %s (%s)", response.status_code, reason)
+    response.raise_for_status()
 
 
 def complete(messages, schema, max_tokens):
@@ -79,11 +101,11 @@ def complete(messages, schema, max_tokens):
                         close_objects(child)
 
             close_objects(strict)
-            response = client.post(GATEWAY_URL + "/chat/completions", headers={"Authorization": f"Bearer {token}"}, json={
+            response = client.post(GATEWAY_URL + "/chat/completions", headers=gateway_headers(), json={
                 "model": CHAT_MODEL, "messages": messages, "temperature": 0, "max_tokens": max_tokens,
                 "response_format": {"type": "json_schema", "json_schema": {"name": "pdf_study", "strict": True, "schema": strict}},
             })
-            response.raise_for_status()
+            check_gateway_response(response)
             return json.loads(response.json()["choices"][0]["message"]["content"])
         response = client.post(BASE_URL + "/api/chat", headers=auth_headers(), json={
             "model": CHAT_MODEL, "stream": False, "format": schema, "keep_alive": "20m",
@@ -122,7 +144,7 @@ def embeddings(texts, query=False):
         with httpx.Client(timeout=httpx.Timeout(90, connect=5), trust_env=False) as client:
             for start in range(0, len(texts), 12):
                 if gateway_enabled():
-                    response = client.post(GATEWAY_URL + "/embeddings", headers={"Authorization": f"Bearer {gateway_token()}"}, json={
+                    response = client.post(GATEWAY_URL + "/embeddings", headers=gateway_headers(), json={
                         "model": EMBED_MODEL, "input": texts[start:start + 12], "dimensions": 512,
                     })
                 else:
@@ -131,7 +153,10 @@ def embeddings(texts, query=False):
                         "input": [("search_query: " if query else "search_document: ") + text for text in texts[start:start + 12]],
                         "truncate": False, "keep_alive": "20m",
                     }, headers=auth_headers())
-                response.raise_for_status()
+                if gateway_enabled():
+                    check_gateway_response(response)
+                else:
+                    response.raise_for_status()
                 if gateway_enabled():
                     data = response.json()["data"]
                     if sorted(item["index"] for item in data) != list(range(len(texts[start:start + 12]))):
@@ -145,7 +170,8 @@ def embeddings(texts, query=False):
                         return None
                     vectors.append([round(x / norm, 6) for x in vector])
         return vectors if len(vectors) == len(texts) else None
-    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+    except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+        logger.warning("Document embeddings unavailable (%s, HTTP %s)", type(exc).__name__, getattr(getattr(exc, "response", None), "status_code", "n/a"))
         return None
 
 

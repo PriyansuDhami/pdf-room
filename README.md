@@ -10,7 +10,10 @@ conversational generation requires connecting a hosted inference service.
 Source repository: [PriyansuDhami/pdf-room](https://github.com/PriyansuDhami/pdf-room)
 (private). The prepared full release supports Vercel AI Gateway with automatic
 runtime identity, structured answers, and 512-dimensional document embeddings.
-Activating this on the public site is pending approval for hosted usage.
+The owner approved a $1/month usage cap, which is active for this project.
+Real preview requests currently receive HTTP 403 because Vercel requires payment
+method/account verification before allowing gateway usage. Full generation
+remains disabled on the public site until that account requirement is completed.
 
 ## Run locally
 
@@ -91,16 +94,18 @@ still requires OCR before upload.
 
 ## Configuration and deployment
 
-For the Vercel-native full release, set `PDF_CHAT_ENGINE=gateway` after approving
-hosted-model usage. Defaults are `google/gemini-2.5-flash-lite` for grounded chat
+For the Vercel-native full release, set `PDF_CHAT_ENGINE=gateway` after completing
+the account verification described above. Defaults are `google/gemini-2.5-flash-lite` for grounded chat
 and `openai/text-embedding-3-small` for embeddings. Vercel supplies the runtime
-identity token; the application does not download credentials or expose them
-to the browser. JSON schemas, citation validation, full-document study batching,
+identity token on each request; a ContextVar carries it safely into worker
+threads without sharing tokens across requests. The application does not
+download credentials or expose them to the browser. JSON schemas, citation validation, full-document study batching,
 and source-text fallback apply to this engine as well as Ollama.
 
 The hosted release is implemented and covered by transport and browser tests.
-It has not yet been verified against the actual paid/credit-based model service;
-the current production website remains the labelled basic version until approval.
+Real preview tests confirmed the account-verification rejection; successful
+hosted generation is still blocked by that external requirement. The current
+production website shows its direct-excerpt limitation until activation.
 
 See [.env.example](.env.example) for model and inference settings and
 [DEPLOYMENT.md](DEPLOYMENT.md) for Vercel and container instructions.

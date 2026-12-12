@@ -28,6 +28,7 @@ def test_hosted_chat_embeddings_and_notes_use_runtime_identity(gateway, monkeypa
     def handle(request):
         assert request.url.host == "ai-gateway.vercel.sh"
         assert request.headers["authorization"] == "Bearer test-runtime-identity"
+        assert request.headers["ai-gateway-auth-method"] == "oidc"
         body = json.loads(request.content)
         requests.append((request.url.path, body))
         if request.url.path == "/v1/embeddings":
@@ -77,6 +78,28 @@ def test_missing_hosted_identity_is_not_treated_as_an_available_model(gateway, m
     assert local_engine.models() == set()
     with pytest.raises(ValueError, match="runtime identity"):
         local_engine.validate_config(hosted=False)
+
+
+def test_runtime_request_identity_reaches_workers_without_cross_request_leaks(gateway, monkeypatch):
+    monkeypatch.delenv("VERCEL_OIDC_TOKEN")
+    original_client = httpx.Client
+    observed = []
+
+    def handle(request):
+        observed.append(request.headers["authorization"])
+        result = {"answer": "Photosynthesis uses sunlight.", "supported": True, "source_ids": [1]}
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(result)}}]})
+
+    monkeypatch.setattr(local_engine.httpx, "Client", lambda **kwargs: original_client(transport=httpx.MockTransport(handle)))
+    payload = {"question": "Explain photosynthesis", "mode": "Ask a question", "chunks": [{"source": "x.pdf", "page": 1, "text": "Photosynthesis uses sunlight to produce chemical energy."}]}
+    with TestClient(app) as client:
+        for token in ["test-request-one", "test-request-two"]:
+            result = client.post("/api/chat", json=payload, headers={"x-vercel-oidc-token": token}).json()
+            assert result["engine"] == "gateway"
+            assert token not in json.dumps(result)
+        assert client.post("/api/chat", json=payload).json()["engine"] == "basic"
+    assert observed == ["Bearer test-request-one", "Bearer test-request-two"]
+    assert local_engine.request_identity.get() == ""
 
 
 def test_hosted_service_failure_uses_the_document_fallback(gateway, monkeypatch):

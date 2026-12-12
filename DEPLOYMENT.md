@@ -25,11 +25,22 @@ credential file is needed. Defaults are:
 | `GATEWAY_CHAT_MODEL` | `google/gemini-2.5-flash-lite` |
 | `GATEWAY_EMBED_MODEL` | `openai/text-embedding-3-small` |
 
-Gateway calls consume available credits. Enabling a usage budget and public
-hosted inference is pending the owner's spending approval. Do not remove the
-current production demo notice simply to hide its limited conversation mode.
+Gateway calls consume available credits. The owner approved a $1/month project
+usage cap, and that cap is active. No credit purchase or automatic top-up was
+enabled. Real preview requests receive HTTP 403 classified as account
+verification: Vercel requires a payment method on file. The account owner must
+complete that check in Vercel before hosted generation can run.
 
-After approval, configure the project limit, deploy a preview with these
+The runtime reads `x-vercel-oidc-token` from the platform request into a
+request-scoped ContextVar, and uses `ai-gateway-auth-method: oidc`. It never
+copies a private environment file or returns tokens to the browser.
+
+Production retains `PDF_CHAT_ENGINE=basic` and clearly states the current chat
+limitation. The updated UI removes the demo label and decorative slogans while
+preserving that factual notice. Do not hide the limitation before the connection
+works.
+
+After account verification, deploy a preview with these
 settings, and test real embeddings, cited conversational answers, complete notes
 and quizzes. A hosted chat response reports `engine: "gateway"`; study output
 reports `gateway` or `mixed` if missing topics required source-text supplements.

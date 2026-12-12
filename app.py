@@ -33,7 +33,14 @@ async def request_guard(request: Request, call_next):
             if len(body) > MAX_BODY:
                 return JSONResponse({"detail": "Request too large. Use PDFs totaling at most 2 MB."}, status_code=413)
         request._body = bytes(body)
-    response = await call_next(request)
+    # Vercel injects runtime identity into the request header, rather than the
+    # build-time environment. ContextVar keeps simultaneous requests isolated.
+    identity = request.headers.get("x-vercel-oidc-token", "") if os.getenv("VERCEL") and local_engine.gateway_enabled() else ""
+    context = local_engine.request_identity.set(identity)
+    try:
+        response = await call_next(request)
+    finally:
+        local_engine.request_identity.reset(context)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
